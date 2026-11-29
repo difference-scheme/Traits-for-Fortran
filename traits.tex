@@ -1736,17 +1736,17 @@ with different entities.
 
 Type parameters may range not only over types, but also over
 traits. Such a trait parameter is constrained by the predefined
-meta-trait \code{Trait}, that is satisfied by every trait (but by no
+meta-trait \code{AnyTrait}, that is satisfied by every trait (but by no
 type). Its actual argument must thus be a trait, like in
 \code{resolve\{ISum\}()} for the following function:
 \begin{lstlisting}[language=LFortran,style=boxed]
-  function resolve{Trait :: P}() result(res)
+  function resolve{AnyTrait :: P}() result(res)
      class(P), allocatable :: res
   end function resolve
 \end{lstlisting}
 Since an unconstrained parameter always stands for \code{AnyType},
-a trait parameter always needs the explicit \code{Trait ::}
-constraint. Like \code{AnyType}, \code{Trait} is always available (see
+a trait parameter always needs the explicit \code{AnyTrait ::}
+constraint. Like \code{AnyType}, \code{AnyTrait} is always available (see
 Sect.~\ref{sect:predefined_traits}). The full rules for trait
 parameters, and the further extensions that build on them, are given
 in the extension document \code{Extensions/traits-di-extension.md}
@@ -1951,14 +1951,14 @@ contained in a language-intrinsic module (that we'll tentatively call
 
 Such traits could then be imported from user code through a \code{use}
 statement, like in the following example, that assumes the existence of
-a language defined trait \code{INumeric}:
+a language defined trait \code{Numeric}:
 \begin{lstlisting}[language=LFortran,style=boxed]
 module user_code
 
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
 
    abstract interface :: ISum
-      function sum{INumeric :: T}(x) result(s)
+      function sum{Numeric :: T}(x) result(s)
          type(T), intent(in) :: x(:)
          type(T)             :: s
       end function sum
@@ -1969,7 +1969,7 @@ end module user_code
 
 Two predefined names are not contained in this module: the empty trait
 \code{AnyType} that admits any type (see Sect.~\ref{sect:type_sets}),
-and the meta-trait \code{Trait} that admits any trait (see
+and the meta-trait \code{AnyTrait} that admits any trait (see
 Sect.~\ref{sect:generic_interfaces}). Both follow the rules of
 Fortran's intrinsic type names:
 \begin{itemize}
@@ -1979,17 +1979,18 @@ Fortran's intrinsic type names:
 \item
   they are not reserved words (Fortran has none): an entity other than
   a derived type or trait, such as a variable or a procedure, may be
-  named \code{Trait} or \code{AnyType}, while in front of the
+  named \code{AnyTrait} or \code{AnyType}, while in front of the
   \code{::} of a generic type parameters list these names always
   denote the predefined meta-trait and trait, respectively,
 \item
   and, as a derived type may not be named after an intrinsic type
   (F2023, 7.5.2.1), a derived type or a trait may not be named
-  \code{Trait} or \code{AnyType}.
+  \code{AnyTrait} or \code{AnyType}.
 \end{itemize}
-Neither name carries the \code{I} prefix, that is used for traits
-throughout this document. This prefix is merely a naming convention,
-that is left to the user.
+Neither these predefined names nor the traits in the intrinsic
+\code{generics} module (such as \code{Numeric}) carry the \code{I}
+prefix, that is used for user-defined traits throughout this document.
+This prefix is merely a naming convention, that is left to the user.
 
 \subsection{Present restrictions}
 \label{sect:restrictions}
