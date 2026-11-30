@@ -1,8 +1,7 @@
 # Traits extension: overloaded generic procedures and initializer reflection
 
 *A proposed extension to the Fortran traits proposal, motivated by
-dependency injection. Draft for review; nothing described here is
-implemented yet. This version incorporates the review
+dependency injection. Implemented experimentally on LFortran's `traits_06` branch. This version incorporates the review
 [traits-di-review.md](traits-di-review.md) and the authors'
 [answers](traits-di-review-answers.md) to it.*
 
@@ -349,7 +348,7 @@ What is missing are eleven small extensions, E1–E10 with E8b:
 
 | Swift | Fortran (this proposal) | |
 |---|---|---|
-| `P.Type`, `IClient.self` | trait parameters `{Trait :: P}`; explicit type argument `register{IClient}(...)` | E1, E5 |
+| `P.Type`, `IClient.self` | trait parameters `{AnyTrait :: P}`; explicit type argument `register{IClient}(...)` | E1, E5 |
 | (runtime check `as? P` only) | conformance constraints between parameters, `{P :: U}` | E2 |
 | `DoubleLogger.init` as a value | the type name designates its initializer: `register{ILogger}(DoubleLogger)` | E3 |
 | inference from `(T1) -> U` | generic abstract interfaces, and inference through dummy procedures | E4 |
@@ -378,10 +377,10 @@ Two Swift features are deliberately *not* adopted:
 ### 3.2 E1: Trait parameters
 
 A generic type parameter may range over *traits*, not only over types.
-It is declared with the predefined meta-trait `Trait`:
+It is declared with the predefined meta-trait `AnyTrait`:
 
 ```fortran
-function resolve{Trait :: P}(self) result(res)
+function resolve{AnyTrait :: P}(self) result(res)
    type(itself), pass, intent(in) :: self
    class(P),           allocatable :: res
 end function resolve
@@ -406,7 +405,7 @@ conformance query, so the run-time machinery is the existing one. E10
 covers the calls through trait objects, where the trait argument is not
 known when the called code is compiled.
 
-**The predefined names `Trait` and `AnyType`.** `Trait` is the
+**The predefined names `AnyTrait` and `AnyType`.** `AnyTrait` is the
 meta-trait that every trait satisfies. The empty trait of the main
 proposal, which every type satisfies, is renamed from `IAnyType` to
 `AnyType`. Neither name carries a prefix: the main proposal's `I`
@@ -417,13 +416,13 @@ of Fortran's intrinsic type names:
   without a `use` statement, like `integer` or `real`.
 - **Not reserved.** Fortran has no reserved words. An entity other than
   a derived type or trait, such as a variable or a procedure, may be
-  named `Trait` or `AnyType`. Where a generic parameter list expects a
+  named `AnyTrait` or `AnyType`. Where a generic parameter list expects a
   constraint, before `::`, the name always denotes the predefined
   meta-trait or trait. The parser decides by context, as it does for
   intrinsic type names.
 - **Not usable for a derived type or trait.** As a derived type may not
   be named after an intrinsic type (F2023 7.5.2.1), a derived type or a
-  trait may not be named `Trait` or `AnyType`.
+  trait may not be named `AnyTrait` or `AnyType`.
 
 For intrinsic type names this gives, for example:
 
@@ -437,15 +436,15 @@ program test
 end program test
 ```
 
-and `integer :: trait = 1` followed by
-`function f{Trait :: P}(...)` behaves the same way.
+and `integer :: anytrait = 1` followed by
+`function f{AnyTrait :: P}(...)` behaves the same way.
 
 **Unconstrained parameters.** The main proposal's rule that an
 unconstrained type parameter `{U}` stands for `{AnyType :: U}` is kept
 for now. Whether it should be dropped, now that both types and traits
 can be passed to generics, will be decided after more experience with
 the prototype. A trait parameter therefore always needs its explicit
-`Trait ::`.
+`AnyTrait ::`.
 
 ### 3.3 E2: Conformance constraints between parameters
 
@@ -453,7 +452,7 @@ The constraint of a type parameter may be an *earlier trait parameter*
 of the same list:
 
 ```fortran
-subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
 ```
 
 `P :: U` requires the type bound to `U` to implement the trait bound to
@@ -557,7 +556,7 @@ to have generic type parameters, exactly like generic procedures:
 
 ```fortran
 abstract interface
-   function ctor1{Trait :: T1, U}(a) result(res)
+   function ctor1{AnyTrait :: T1, U}(a) result(res)
       class(T1), intent(in) :: a
       type(U)               :: res
    end function ctor1
@@ -641,11 +640,11 @@ end type
 with:
 
 ```fortran
-subroutine register0{Trait :: P, P :: U}(self, ctor)
+subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
    procedure(ctor0{U}) :: ctor
-subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
    procedure(ctor1{T1,U}) :: ctor
-subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
    procedure(ctor2{T1,T2,U}) :: ctor
 ```
 
@@ -782,7 +781,7 @@ contains
    procedure :: create
 end type Factory
 
-function init1{Trait :: T1, U}(ctor) result(self)
+function init1{AnyTrait :: T1, U}(ctor) result(self)
    procedure(ctor1{T1,U}) :: ctor
    type(Factory)          :: self
    self%box = Factory1(ctor)
@@ -813,7 +812,7 @@ counterpart of Swift's `Factory1(ctor: constructor)`, where
 `constructor`:
 
 ```fortran
-type, sealed, implements(IFactory) :: Factory1{Trait :: T1, U}
+type, sealed, implements(IFactory) :: Factory1{AnyTrait :: T1, U}
    private
    procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
 contains
@@ -879,7 +878,7 @@ called through a trait object.
 
 ```fortran
 abstract interface :: IResolver
-   function resolve{Trait :: P}(self) result(res)
+   function resolve{AnyTrait :: P}(self) result(res)
       type(itself), pass, intent(in) :: self
       class(P),           allocatable :: res
    end function resolve
@@ -895,7 +894,7 @@ end function create1
 
 A type implements such a message by a generic procedure with the same
 type-parameter list, as for any generic message. `Container`'s
-`resolve{Trait :: P}` is an example (Sect. 4.5).
+`resolve{AnyTrait :: P}` is an example (Sect. 4.5).
 
 **The problem it solves.** A trait object is a pair of a data pointer
 and a pointer to a table that the dynamic type provides for the trait.
@@ -1026,7 +1025,7 @@ module IResolverMod
    implicit none
 
    abstract interface :: IResolver
-      function resolve{Trait :: P}(self) result(res)
+      function resolve{AnyTrait :: P}(self) result(res)
          type(itself), pass, intent(in)  :: self
          class(P),           allocatable :: res
       end function resolve
@@ -1064,12 +1063,12 @@ module InterfacesMod
          type(U) :: res
       end function ctor0
 
-      function ctor1{Trait :: T1, U}(a) result(res)
+      function ctor1{AnyTrait :: T1, U}(a) result(res)
          class(T1), intent(in) :: a
          type(U)               :: res
       end function ctor1
 
-      function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+      function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
          class(T1), intent(in) :: a
          class(T2), intent(in) :: b
          type(U)               :: res
@@ -1109,14 +1108,14 @@ module FactoryMod
       procedure :: create => create0
    end type Factory0
 
-   type, sealed, implements(IFactory) :: Factory1{Trait :: T1, U}
+   type, sealed, implements(IFactory) :: Factory1{AnyTrait :: T1, U}
       private
       procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
    contains
       procedure :: create => create1
    end type Factory1
 
-   type, sealed, implements(IFactory) :: Factory2{Trait :: T1, Trait :: T2, U}
+   type, sealed, implements(IFactory) :: Factory2{AnyTrait :: T1, AnyTrait :: T2, U}
       private
       procedure(ctor2{T1,T2,U}), pointer, nopass :: ctor => null()
    contains
@@ -1131,13 +1130,13 @@ contains
       self%box = Factory0(ctor)                          ! E8b
    end function init0
 
-   function init1{Trait :: T1, U}(ctor) result(self)
+   function init1{AnyTrait :: T1, U}(ctor) result(self)
       procedure(ctor1{T1,U}) :: ctor
       type(Factory)          :: self
       self%box = Factory1(ctor)
    end function init1
 
-   function init2{Trait :: T1, Trait :: T2, U}(ctor) result(self)
+   function init2{AnyTrait :: T1, AnyTrait :: T2, U}(ctor) result(self)
       procedure(ctor2{T1,T2,U}) :: ctor
       type(Factory)             :: self
       self%box = Factory2(ctor)
@@ -1208,7 +1207,7 @@ contains
    end function init
 
    !.. registration for initializers taking no arguments
-   subroutine register0{Trait :: P, P :: U}(self, ctor)
+   subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor0{U})            :: ctor
       key := type_name{P}(qualified=.true.)
@@ -1216,7 +1215,7 @@ contains
    end subroutine register0
 
    !.. registration for initializers taking one argument, of trait T1
-   subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+   subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor1{T1,U})         :: ctor
       key := type_name{P}(qualified=.true.)
@@ -1224,7 +1223,7 @@ contains
    end subroutine register1
 
    !.. registration for initializers taking two arguments, of traits T1 and T2
-   subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+   subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor2{T1,T2,U})      :: ctor
       key := type_name{P}(qualified=.true.)
@@ -1233,7 +1232,7 @@ contains
 
    !.. call the factory registered for trait P, passing it this
    !.. container, to resolve dependencies recursively
-   function resolve{Trait :: P}(self) result(res)
+   function resolve{AnyTrait :: P}(self) result(res)
       type(Container), intent(in)  :: self
       class(P),        allocatable :: res
       class(IFactory), allocatable :: fact
@@ -1455,8 +1454,8 @@ when `fact%create(self)` passes the container to them as a
 ## 6. Decisions taken in review, and outlook
 
 **Decisions** (see [traits-di-review.md](traits-di-review.md), Sect. 5):
-1. **Spelling of trait parameters.** `{Trait :: P}`, with the predefined
-   meta-trait `Trait`. The empty trait `IAnyType` is renamed to
+1. **Spelling of trait parameters.** `{AnyTrait :: P}`, with the predefined
+   meta-trait `AnyTrait`. The empty trait `IAnyType` is renamed to
    `AnyType`. Both follow the rules of intrinsic type names and are not
    reserved words (Sect. 3.2). The main proposal will be updated
    accordingly.
@@ -1479,7 +1478,7 @@ when `fact%create(self)` passes the container to them as a
 - **Variadic generics.** Swift 5.9 added parameter packs
   (`register<P, each T, U>(_: P.Type, _: (repeat each T) -> U)`), which
   reduce the three overloads to one. A Fortran analogue,
-  `{Trait, dimension(*) :: T}`, would do the same here.
+  `{AnyTrait, dimension(*) :: T}`, would do the same here.
 - **Default methods in traits.** Swift's protocol extensions add methods
   with bodies to a protocol. A Fortran analogue would give method syntax
   to helper procedures that use only a trait's messages.
