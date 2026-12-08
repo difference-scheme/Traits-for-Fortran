@@ -20,14 +20,16 @@ module interfaces
    end interface INumeric
 
    abstract interface :: ISum
-      function sum{INumeric :: T}(x) result(s)
+      function sum{INumeric :: T}(self,x) result(s)
+         pass,    intent(in) :: self
          type(T), intent(in) :: x(:)
          type(T)             :: s
       end function sum
    end interface ISum
 
    abstract interface :: IAverager
-      function average{INumeric :: T}(x) result(a)
+      function average{INumeric :: T}(self,x) result(a)
+         pass,    intent(in) :: self
          type(T), intent(in) :: x(:)
          type(T)             :: a
       end function average
@@ -59,14 +61,15 @@ module simple_library
    
    type, sealed, implements(ISum) :: SimpleSum
    contains
-      procedure, nopass :: sum
+      procedure :: sum
    end type SimpleSum
 
 contains
    
-   function sum{INumeric :: T}(x) result(s)
-      type(T), intent(in) :: x(:)
-      type(T)             :: s
+   function sum{INumeric :: T}(self,x) result(s)
+      type(SimpleSum), intent(in) :: self
+      type(T),         intent(in) :: x(:)
+      type(T)                     :: s
       s = T(0)
       do i := 1, size(x)
          s = s + x(i)
@@ -157,6 +160,7 @@ program main
    use simple_library,   only: SimpleSum
    use pairwise_library, only: PairwiseSum
    use averager_library, only: Averager
+   use intrinsics
 
    implicit none
    

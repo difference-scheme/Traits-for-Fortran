@@ -66,11 +66,12 @@
   the language, and thus for the uniform management of source code
   dependencies on both user-defined and language-intrinsic types. The
   feature set that is described here is small enough to facilitate a
-  first prototype implementation in an open source compiler (like
+  first implementation in an open source compiler (like
   LFortran, LLVM Flang, or GNU Fortran), but at the same time
   comprehensive enough to already endow Fortran with polymorphic
   capabilities that widely equal those of modern programming languages
-  like Swift, Rust, Go, Carbon, or Mojo. The discussed language
+  like Swift, Rust, Go, Carbon, or Mojo. It is presently being
+  prototyped in the LFortran compiler. The discussed language
   extensions are purely additive, and hence fully backwards compatible
   with present Fortran. They enable modern-day, traits-based,
   object-oriented programming, and powerful, easy to use, fully
@@ -1059,15 +1060,21 @@ user-defined \emph{and} language-intrinsic types.
 
 Fortran already allows the programmer to define unnamed abstract
 interfaces. But to use these as traits, named versions of them are
-required. Moreover, and in order to support all of the functionality
-that is discussed in the next sections, these interfaces must admit
-signatures of not only ordinary type-bound procedures, but also
-initializers (i.e. constructors), and operators (including
+required. In order to achieve reasonable ergonomy, any procedure
+signatures that they may host must also make use of the defaults
+\code{import; implicit none}. Moreover, and in order to support all of
+the functionality that is discussed in the next sections, such traits
+must admit signatures of not only ordinary type-bound procedures, but
+also initializers (i.e. constructors), and operators (including
 assignments). The following example defines three such traits,
-\code{ICastable}, \code{ICalculable}, and \code{IPrintable}, that are
+\code{ICastable}, \code{IPrintable}, and \code{ICalculable}, that are
 intended as abstract blueprints for actual type-bound implementations
-of, respectively, an initializer, a function (\code{saxpy}), and a
-subroutine (\code{output}):
+of, respectively, an initializer, a subroutine (\code{output}) that
+requires a passed-object dummy argument (a ``receiver''), and a
+function (\code{saxpy}) that is intended to operate solely on
+numerical data that is passed via regular arguments and therefore
+doesn't require a receiver:
+
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface :: ICastable
      initial(n)
@@ -1075,45 +1082,83 @@ subroutine (\code{output}):
      end initial
   end interface ICastable
 
+  abstract interface :: IPrintable
+     subroutine output(self)
+        pass, intent(in) :: self
+     end subroutine output
+  end interface IPrintable
+
   abstract interface :: ICalculable
      function saxpy(a,x,y) result(res)
         real, intent(in) :: a, x(:), y(:)
-        real             :: res(:)
+        real             :: res(size(x))
      end function saxpy
   end interface ICalculable
-
-  abstract interface :: IPrintable
-     subroutine output()
-     end subroutine output
-  end interface IPrintable
 \end{lstlisting}
 Examples of traits with signatures of type-bound operators are given
 in Sects.~\ref{sect:tats}, \ref{sect:ocp_conformance}, and
-\ref{sect:overloading}. Notice, how initializers within traits are
-declared as \emph{special} functions, for which no return type is
-specified, because the latter is considered to be already fully
-determined by the initialized type. This is equivalent to how
-initializers are declared in Swift protocols.
+\ref{sect:overloading}.
 
-It should also be pointed out that traits contain the signatures of
-\emph{messages}, which in OO and generic programming may be sent to
-different receivers. A well-designed traits facility should therefore
-\emph{not} require such message signatures to contain passed-object
-dummy arguments, or their types, i.e. any details concerning the
-receivers. Because in order to be sendable to different receivers, a
-message must not know anything about its receiver. This is clearly
-exhibited by the present examples, and also the Go and Swift
-examples\footnote{Notice, especially, that despite the fact that Go
-(like Fortran) uses explicitly passed receiver objects, these appear
-only in the actual \emph{implementations} of methods, and even there
-they are clearly \emph{syntactically separated} from the latter's
-interfaces.} of Listings~\ref{lst:OOGo} and \ref{lst:OOSwift}. But it
-is violated in present Fortran practice by \code{deferred} type-bound
-procedures. We will elaborate further on this in
-Sect.~\ref{sect:abstract_types}. There, we will also show how to fix
-this problem, while achieving interoperability of the new traits
-facility with the inheritance feature that is already available in the
-present language.
+Notice, how initializers within traits are declared as \emph{special}
+functions, for which no return type is specified, because the latter
+is considered to be already fully determined by the initialized
+type. This is equivalent to how initializers are declared in Swift
+protocols. Notice, also that receivers in traits are always declared
+with the \code{pass} attribute and (similar to receivers in the Rust
+and Mojo languages) also do not carry an explicit type declaration,
+because their type is implicitly known to be that of the implementor
+of the trait.
+
+Traits can be viewed in two complementary ways: as containing the
+signatures of \emph{messages} (which in OO programming may be sent to
+different receivers), but also as representing \emph{contracts}
+between callers and callees. In generic programming a compiler must be
+able to type check procedure calls against such contracts at compile
+time. The contract must contain enough details so that the compiler
+can ensure that certain invariants (that the caller relies on) will
+not be violated by the call. For Fortran traits to fully comply with
+this "strong concepts" idea, such contracts must reflect three
+important ideosyncrasies of the language:
+\begin{itemize}
+\item
+  they must include a mechanism for expressing that a reference which
+  is passed, to a procedure, in the form of a receiver object, may
+  have one of the three (mutability) "intents" that the language
+  allows for, namely \code{intent(in)}, \code{intent(inout)}, or
+  \code{intent(out)}.\footnote{This is a richer set of possible
+  references than what other languages feature, namely "immutable" and
+  "mutable" references in e.g. Swift or Rust, or just mutable
+  references in Go.}
+\item
+  they must allow arbitrary naming of the receiver, and
+\item
+  they must also allow one to unambiguously identify the receiver given
+  that (in contrast to other languages) the latter can also appear in
+  any place of a procedure's arguments list (if it appears in such a
+  list at all).
+\end{itemize}
+
+In the present syntax, these items are complied with through the
+explicit provision of receiver declarations in trait signatures that
+need them. These include a receiver's \code{intent} and name, and
+its designation with the \code{pass} attribute (where the latter is
+both necessary and sufficient for a receiver's identification). Some
+previous versions of this document featured traits that were
+``underspecified'' in these respects, as they didn't include any
+receiver declarations at all.
+
+On the other hand, procedure signatures in trait messages must remain
+sufficiently abstract for these messages to be sendable to different
+receivers. Hence, we do not require these signatures to explicitly
+name the type of the receiver. This is clearly exhibited by the above
+example of trait \code{IPrintable}. Which, thus, differs from how the
+interfaces of \code{deferred} type-bound procedures are declared in
+present Fortran practice. We will elaborate further on this point in
+Sect.~\ref{sect:abstract_types}. There, we will show how
+interoperability of the new traits facilities with the inheritance
+feature that is already available in the present language can
+nevertheless be achieved despite this difference.
+
 
 \subsection{Overloading}
 \label{sect:overloaded_signatures}
@@ -1168,7 +1213,8 @@ procedure signatures, but also adds the signature of a further method,
 \code{input}, to them:
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface, extends(ICastable + IPrintable) :: IAdmissible
-     subroutine input(filename)
+     subroutine input(self,filename)
+        pass, intent(inout) :: self
         character(*), intent(in) :: filename
      end subroutine input
   end interface IAdmissible
@@ -1253,7 +1299,7 @@ module basic
    type :: MyType
       private
       real :: a
-   end MyType
+   end type MyType
 
    implements :: MyType
       initial :: init_by_int, init_by_real
@@ -1351,7 +1397,7 @@ module basic
    type :: MyType
       private
       real :: a
-   end MyType
+   end type MyType
 
    implements (IConstructable + IPrintable) :: MyType
       initial :: init_by_int, init_by_real
@@ -1377,7 +1423,7 @@ module basic
    type :: MyType
       private
       real :: a
-   end MyType
+   end type MyType
 
    implements IConstructable :: MyType
       initial :: init_by_int, init_by_real
@@ -1394,12 +1440,12 @@ end module basic
 Here we have skipped again, for brevity, the actual implementations.
 Such a splitting of \code{implements} statements can be useful to
 improve code readability, as it makes the association between the
-traits and the actual procedures, that are to be implemented for
-any one of them, immediately obvious. These two statements (together
-with the actual implementations) could then have been distributed
-even among different modules and files. Notice, also, how parentheses
-around traits lists in \code{implements} statements are optional,
-i.e. they're not required.
+traits and the actual procedures, that are to be implemented for any
+one of them, immediately obvious. These two statements (together with
+the actual implementations) could then have been distributed even
+among different modules. Notice, also, how parentheses around traits
+lists in \code{implements} statements are optional, i.e. they're not
+required.
 
 \subsection{Implementing traits for intrinsic types}
 \label{sect:implement_intrinsic_type}
@@ -1425,19 +1471,14 @@ implementing the \code{IPrintable} trait, with its single method
 
 \lstinputlisting[language=LFortran,style=boxed]{Code/Fortran/printy.f90}
 
-Notice, that once an \code{implements} statement has been used to
-augment the functionality of an existing (intrinsic or derived) type
-(like the \code{real(real64)} type in the above example), then this
-new functionality will be available on \emph{all} instances of that
-type, even if they were created before this augmentation was
-defined. As it is the case in the Swift language \cite{SwiftLangRef},
-this prevents the occurrence of any ambiguities regarding the
-available functionality of such type instances. For the same reason,
-it is sufficient to import into client code (as usual) either a named
-constant corresponding to an intrinsic type's kind parameter (like the
-\code{real64} constant in the above \code{printy} example program), or
-a derived type's (original) definition, in order to make use of the
-thus augmented functionality.
+Notice, that, at present, LFortran's traits prototype requires one to
+import the actual \emph{implementation} of the (implemented) trait into
+client code that wishes to make use of the thus augmented
+functionality. Hence the need to import the \code{real64\_module} into
+the \code{printy} main program. In future LFortran versions, it will be
+sufficient to merely import the implemented trait itself
+(i.e. \code{IPrintable} in the present example).
+
 
 \section{Implements derived type attribute}
 \label{sect:derived_types}
@@ -1480,7 +1521,7 @@ module basic
    contains
       initial :: init_by_int, init_by_real
       procedure, pass :: output
-   end implements MyType
+   end type MyType
    
 contains
 
@@ -1506,15 +1547,16 @@ end module basic
 
 This example also demonstrates the use of a second, new, derived type
 attribute, the \code{sealed} attribute. Derived types that are
-\code{sealed} are inextensible by type extension, i.e. implementation
+\code{sealed} may extend other extensible types. But they themselves are
+\emph{inextensible} for type extension, i.e. implementation
 inheritance. Thus, there's also no need for the passed-object dummy
-arguments of such types to be (run-time) polymorphic, and hence for the
-programmer to declare them with the \code{class} specifier. The
-\code{type} specifier is to be used, instead, as it is demonstrated by
+arguments of such types to be (run-time) polymorphic, and hence for
+the programmer to declare them with the \code{class} specifier. The
+\code{type} specifier must be used, instead, as it is demonstrated by
 the implementation of method \code{output} in the above example.
-%Notice, also, that \code{sealed} derived types cannot be
-%\code{abstract}, since \code{abstract} types need to be extended to
-%be of any actual use.
+Notice, also, that \code{sealed} derived types cannot be
+\code{abstract}, since \code{abstract} types need to be extensible to
+be of actual use.
 
 \subsection{Use with the extends attribute}
 \label{sect:extended_types}
@@ -1561,24 +1603,25 @@ namely implementation of traits even if the implementing derived type
 is \code{abstract}.
 
 It must be noted, in this context, that the traits based
-\code{implements} mechanisms, that are proposed here, provide a new, far
-more general, facility for requiring types to provide implementations
-of abstract methods than the present language's mechanism of
-declaring type-bound methods with the \code{deferred} attribute. The
-latter feature's way of prescribing abstract method signatures
-generally requires these signatures to contain entirely
-\emph{superfluous} passed-object dummy arguments, which unnecessarily
-and non-generalizably \emph{intermix} the receiver of a message
-(i.e. the passed-object), with the interface of the message itself.
+\code{implements} mechanisms, that are proposed here, provide a new,
+far more general, facility for requiring types to provide
+implementations of abstract methods than the present language's
+mechanism of declaring type-bound methods with the \code{deferred}
+attribute. The latter feature's way of prescribing abstract method
+signatures requires one to tie the receiver of such a message to an
+implementation inheritance hierarchy using a \code{class} declaration
+that acts on the name of a hosting abstract derived type.
 
-This is a fundamental design flaw in the present language that
-requires correction, and couldn't be simply carried over to the design
-of the traits based facilities, because it would have compromised all
-the new features that are based upon traits. In order to avoid having
-(in the long run) two subtly different ways of expressing abstract
-method signatures in the language, we propose to ultimately retire
-Fortran's \code{deferred} type-bound procedure declarations in favor
-of using traits. As it is demonstrated in the following example:
+This fundamental restriction in the present language couldn't be
+simply carried over to the design of the traits based facilities,
+because it would have made it impossible to implement traits by both
+extensible, but also \emph{inextensible}, and \emph{intrinsic}
+types. That is for types that may not or cannot be a part of an
+implementation inheritance hierarchy. In order to avoid having (in the
+long run) two subtly different ways of expressing abstract method
+signatures in the language, we propose to ultimately retire Fortran's
+\code{deferred} type-bound procedure declarations in favor of using
+traits. As it is demonstrated in the following example:
 
 \lstinputlisting[linerange={1-52},language=LFortran,style=boxed]{Code/Fortran/Interop/abstract_new.f90}
 
@@ -1697,7 +1740,8 @@ signature that is intended for a generic type-bound function
 (i.e. generic method) with name \code{sum}:
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface :: ISum
-     function sum{INumeric :: T}(x) result(s)
+     function sum{INumeric :: T}(self,x) result(s)
+        pass,    intent(in) :: self
         type(T), intent(in) :: x(:)
         type(T)             :: s
      end function sum
@@ -1736,28 +1780,26 @@ with different entities.
 
 Type parameters may range not only over types, but also over
 traits. Such a trait parameter is constrained by the predefined
-meta-trait \code{AnyTrait}, that is satisfied by every trait (but by no
-type). Its actual argument must thus be a trait, like in
+meta-trait \code{AnyTrait}, that is satisfied by every trait (but by
+no type). Its actual argument must thus be a trait, like in the call
 \code{resolve\{ISum\}()} for the following function:
 \begin{lstlisting}[language=LFortran,style=boxed]
   function resolve{AnyTrait :: P}() result(res)
      class(P), allocatable :: res
   end function resolve
 \end{lstlisting}
-Since an unconstrained parameter always stands for \code{AnyType},
-a trait parameter always needs the explicit \code{AnyTrait ::}
-constraint. Like \code{AnyType}, \code{AnyTrait} is always available (see
-Sect.~\ref{sect:predefined_traits}). The full rules for trait
-parameters, and the further extensions that build on them, are given
-in the extension document \code{Extensions/traits-di-extension.md}
-(extensions E1--E10).
+Since an unconstrained parameter always stands for \code{AnyType}, a
+trait parameter always needs the explicit constraint
+\code{AnyTrait}. Like \code{AnyType}, \code{AnyTrait} is always
+available (see Sect.~\ref{sect:predefined_traits}). The full rules for
+trait parameters, and the further extensions that build on them, are
+given in the extension document
+\code{Extensions/traits-di-extension.md} (extensions E1--E10).
 
 %Notice that as a direct consequence of the ad hoc polymorphism of
 %Sect.~\ref{sect:overloaded_signatures}, \emph{overloaded} generically
 %parameterized procedure signatures, that make use of a common name,
-%are also allowed to appear within a trait -- as long as they differ
-%in either their regular arguments lists, or their generic type
-%parameters lists.
+%are also allowed to appear within a trait.
 
 
 \subsection{Traits of type sets}
@@ -1871,7 +1913,8 @@ trait \code{ISum}'s original declaration of
 Sect.~\ref{sect:generic_interfaces}, provides such an example:
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface :: ISum
-     function sum{integer | real(real64) :: T}(x) result(s)
+     function sum{integer | real(real64) :: T}(self,x) result(s)
+        pass,    intent(in) :: self
         type(T), intent(in) :: x(:)
         type(T)             :: s
      end function sum
@@ -1923,7 +1966,7 @@ programmer himself, using type definition statements like the one
 shown in the following example of the trait \code{IAppendable}:
 \lstinputlisting[linerange={5-11},language=LFortran,style=boxed]{Code/Fortran/vector.f90}
 This trait requires any implementing type to provide a subroutine for
-appending certain items (to the type). The type of these items is
+appending certain items (to itself). The type of these items is
 unknown upon trait formulation, and is therefore declared using the
 associated (i.e. placeholder) type \code{Element}, that is left for
 inference by the compiler. A worked out example that illustrates the
@@ -1958,9 +2001,10 @@ module user_code
    use, intrinsic :: generics, only: Numeric
 
    abstract interface :: ISum
-      function sum{Numeric :: T}(x) result(s)
-         type(T), intent(in) :: x(:)
-         type(T)             :: s
+      function sum{Numeric :: T}(self,x) result(s)
+        pass,    intent(in) :: self
+        type(T), intent(in) :: x(:)
+        type(T)             :: s
       end function sum
    end interface ISum
 
@@ -2162,12 +2206,12 @@ constraint, that is used here for type \code{T}, is provided by a
 trait that prescribes either implicitly (see
 Sect.~\ref{sect:type_sets}), or explicitly (see
 Sect.~\ref{sect:tats}), an appropriate initializer and addition
-operator, that are implemented by the \code{integer} and
-\code{real(real64)} types.
+operator, that are implemented by the \code{integer},
+\code{real(real32)}, and \code{real(real64)} types.
 
 To actually use the \code{sum} generic function, one simply needs to
 pass to it (via its regular arguments list) an argument of one of
-these two admitted ``numeric'' types, as in the following calls:
+these admitted ``numeric'' types, as in the following calls:
 \begin{lstlisting}[language=LFortran,style=boxed]  
   integer_total := sum([1,2,3,4,5])
   double_total  := sum([1.d0,2.d0,3.d0,4.d0,5.d0])
@@ -2181,9 +2225,9 @@ actually be employed not just for calling \code{sum}, but also for
 instantiating the variables \code{integer\_total} and
 \code{double\_total} via the \code{:=} operator.
 
-Although the present design \emph{doesn't} require it, the programmer
-can specify generic type arguments also manually. The following
-example demonstrates how both the aforegiven result variables can be
+Although the present design \emph{doesn't} require it (for the present
+example), the programmer can specify generic type arguments also
+manually. Here is how both the aforegiven result variables can be
 declared, and generic type arguments to the \code{sum} function be
 provided, by hand. Notice the use of curly braces for the latter
 purpose:
@@ -2238,14 +2282,15 @@ module simple_library
    end type SimpleSum
 
    implements ISum :: SimpleSum
-      procedure, nopass :: sum
+      procedure :: sum
    end implements SimpleSum
    
 contains
    
-   function sum{INumeric :: T}(x) result(s)
-      type(T), intent(in) :: x(:)
-      type(T)             :: s
+   function sum{INumeric :: T}(self,x) result(s)
+      class(SimpleSum), intent(in) :: self
+      type(T),          intent(in) :: x(:)
+      type(T)                      :: s
       s = T(0)
       do i := 1, size(x)
          s = s + x(i)
@@ -2368,6 +2413,8 @@ its generic \code{sum} method would be employed using automatic type
 inference:
 \begin{lstlisting}[language=LFortran,style=boxed]
   type(PairwiseSum{SimpleSum}) :: pairwise
+
+  pairwise = PairwiseSum(SimpleSum())
 
   integer_total := pairwise%sum([1,2,3,4,5])
   double_total  := pairwise%sum([1.d0,2.d0,3.d0,4.d0,5.d0])
@@ -2632,7 +2679,7 @@ none of the source code dependencies in the \code{use} statements have
 changed. That is, the code is \emph{still} fully decoupled, despite
 making now use of static dispatch!
 
-\lstinputlisting[linerange={57-128},language=LFortran,style=boxed,label={lst:staticFortran},caption={Minimal required changes to effect static method dispatch of the \code{sum} methods.}]{Code/Fortran/static.f90}
+\lstinputlisting[linerange={60-131},language=LFortran,style=boxed,label={lst:staticFortran},caption={Minimal required changes to effect static method dispatch of the \code{sum} methods.}]{Code/Fortran/static.f90}
 
 \begin{table}[h]
 \centering
@@ -2743,7 +2790,7 @@ Fortran version work with additional, new, types. Simply adding a new
 module that implements the \code{INumeric} trait for any such new type
 is now sufficient.
 
-\lstinputlisting[linerange={1-49},language=LFortran,style=boxed,label={lst:OCPFortran},caption={Required changes to enforce strict conformance of
+\lstinputlisting[linerange={1-51},language=LFortran,style=boxed,label={lst:OCPFortran},caption={Required changes to enforce strict conformance of
     Listing~\ref{lst:OOFortran} to the OCP.}]{Code/Fortran/ocp.f90}
 
 When comparing Listing~\ref{lst:OCPFortran} to the more compact (type
