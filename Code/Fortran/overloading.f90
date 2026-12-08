@@ -21,7 +21,8 @@ module basic_interfaces
    end interface IReducible
    
    abstract interface :: IPrintable
-      subroutine output()
+      subroutine output(self)
+         pass, intent(in) :: self
       end subroutine output
    end interface IPrintable
 
@@ -97,6 +98,7 @@ program main
 
    use basic_interfaces, only: IReducible, IPrintable
    use my_type,          only: MyType
+   use real_type
 
    implicit none
 

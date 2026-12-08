@@ -3,7 +3,8 @@ module real64_module
    use, intrinsic :: iso_fortran_env, only: real64
 
    abstract interface :: IPrintable
-      subroutine output()
+      subroutine output(self)
+         pass, intent(in) :: self
       end subroutine output
    end interface IPrintable
 
@@ -23,6 +24,7 @@ end module real64_module
 program printy
 
    use, intrinsic :: iso_fortran_env, only: real64
+   use real64_module
 
    real(real64) :: y
 
