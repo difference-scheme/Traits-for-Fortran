@@ -1060,20 +1060,20 @@ user-defined \emph{and} language-intrinsic types.
 
 Fortran already allows the programmer to define unnamed abstract
 interfaces. But to use these as traits, named versions of them are
-required. In order to achieve reasonable ergonomy, any procedure
-signatures that they may host must also make use of the defaults
-\code{import; implicit none}. Moreover, and in order to support all of
-the functionality that is discussed in the next sections, such traits
-must admit signatures of not only ordinary type-bound procedures, but
-also initializers (i.e. constructors), and operators (including
-assignments). The following example defines three such traits,
-\code{ICastable}, \code{IPrintable}, and \code{ICalculable}, that are
-intended as abstract blueprints for actual type-bound implementations
-of, respectively, an initializer, a subroutine (\code{output}) that
-requires a passed-object dummy argument (a ``receiver''), and a
-function (\code{saxpy}) that is intended to operate solely on
-numerical data that is passed via regular arguments and therefore
-doesn't require a receiver:
+required. In order to achieve reasonable ergonomics, any procedure
+signatures that these traits may host must also make use of the
+defaults \code{import; implicit none}. Moreover, and in order to
+support all of the functionality that is discussed in the next
+sections, such traits must admit signatures of not only ordinary
+type-bound procedures, but also initializers (i.e. constructors), and
+operators (including assignments). The following example defines three
+such traits, \code{ICastable}, \code{IPrintable}, and
+\code{ICalculable}, that are intended as abstract blueprints for
+actual type-bound implementations of, respectively, an initializer, a
+subroutine (\code{output}) that requires a passed-object dummy
+argument (a ``receiver''), and a function (\code{saxpy}) that is
+intended to operate solely on numerical data that is passed via
+regular arguments and therefore doesn't make use of a receiver:
 
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface :: ICastable
@@ -1103,9 +1103,9 @@ Notice, how initializers within traits are declared as \emph{special}
 functions, for which no return type is specified, because the latter
 is considered to be already fully determined by the initialized
 type. This is equivalent to how initializers are declared in Swift
-protocols. Notice, also that receivers in traits are always declared
+protocols. Notice, also, that receivers in traits are always declared
 with the \code{pass} attribute and (similar to receivers in the Rust
-and Mojo languages) also do not carry an explicit type declaration,
+and Mojo languages) do not carry an explicit type declaration,
 because their type is implicitly known to be that of the implementor
 of the trait.
 
@@ -1121,39 +1121,39 @@ this "strong concepts" idea, such contracts must reflect three
 important ideosyncrasies of the language:
 \begin{itemize}
 \item
-  they must include a mechanism for expressing that a reference which
-  is passed, to a procedure, in the form of a receiver object, may
-  have one of the three (mutability) "intents" that the language
-  allows for, namely \code{intent(in)}, \code{intent(inout)}, or
+  they must allow arbitrary naming of the receiver,
+\item
+  they must allow one to unambiguously identify the receiver, given
+  that (in contrast to other languages) the latter can appear in
+  any place of a procedure's arguments list (if it appears in such a
+  list at all), and
+\item
+  they must include a mechanism for expressing that a reference to a
+  receiver object which is passed to a procedure, may have one of the
+  three (mutability) "intents" that the language allows for, namely
+  \code{intent(in)}, \code{intent(inout)}, or
   \code{intent(out)}.\footnote{This is a richer set of possible
   references than what other languages feature, namely "immutable" and
   "mutable" references in e.g. Swift or Rust, or just mutable
   references in Go.}
-\item
-  they must allow arbitrary naming of the receiver, and
-\item
-  they must also allow one to unambiguously identify the receiver given
-  that (in contrast to other languages) the latter can also appear in
-  any place of a procedure's arguments list (if it appears in such a
-  list at all).
 \end{itemize}
 
 In the present syntax, these items are complied with through the
 explicit provision of receiver declarations in trait signatures that
-need them. These include a receiver's \code{intent} and name, and
-its designation with the \code{pass} attribute (where the latter is
-both necessary and sufficient for a receiver's identification). Some
+need them. These include a receiver's name and \code{intent}, and its
+designation with the \code{pass} attribute (where the latter is both
+necessary and sufficient for a receiver's identification). Some
 previous versions of this document featured traits that were
 ``underspecified'' in these respects, as they didn't include any
 receiver declarations at all.
 
 On the other hand, procedure signatures in trait messages must remain
 sufficiently abstract for these messages to be sendable to different
-receivers. Hence, we do not require these signatures to explicitly
-name the type of the receiver. This is clearly exhibited by the above
-example of trait \code{IPrintable}. Which, thus, differs from how the
-interfaces of \code{deferred} type-bound procedures are declared in
-present Fortran practice. We will elaborate further on this point in
+receivers. Hence, these signatures do not explicitly name the type of
+the receiver. This is clearly exhibited by the above example of trait
+\code{IPrintable}. Which, thus, differs from how the interfaces of
+\code{deferred} type-bound procedures are declared in present Fortran
+practice. We will elaborate further on this point in
 Sect.~\ref{sect:abstract_types}. There, we will show how
 interoperability of the new traits facilities with the inheritance
 feature that is already available in the present language can
@@ -1616,7 +1616,7 @@ This fundamental restriction in the present language couldn't be
 simply carried over to the design of the traits based facilities,
 because it would have made it impossible to implement traits by both
 extensible, but also \emph{inextensible}, and \emph{intrinsic}
-types. That is for types that may not or cannot be a part of an
+types. That is by types that may not, or cannot, be a part of an
 implementation inheritance hierarchy. In order to avoid having (in the
 long run) two subtly different ways of expressing abstract method
 signatures in the language, we propose to ultimately retire Fortran's
