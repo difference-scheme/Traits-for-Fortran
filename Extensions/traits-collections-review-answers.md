@@ -33,7 +33,7 @@ of the dynamic type (C2).
 | Implicit boxing and its cost (review, Sects. 3.2, 4.1) | Feasible; no extra indirection for arrays with one dynamic type (§1.2) | C1, "Representation" |
 | Substitution semantics (review, Sect. 3.3) | `U :: tmp` with `U = class(P)` is an owning existential (§3) | C1, "Substitution" |
 | C3 and the most restrictive plan (review, Sect. 4.2) | C3 is sound without the plan; rules 3 and 5 make its identity the expected one (§4) | C3, new paragraph |
-| C4 errata (review, Sect. 4.3) | Both fixed; receivers omitted (§5) | C4 |
+| C4 errata (review, Sect. 4.3) | Both fixed; `type(itself)` dropped from receiver declaration (§5) | C4 |
 | C5 syntax (review, Sect. 4.4) | `with` clause adopted; items 2 and 3 left to a separate proposal (§6) | C5 |
 | C6 (review, Sect. 4.5) | Moved to a separate sub-proposal (§7) | C6 shortened |
 | Open questions (review, Sect. 5) | `List`; insertion order kept; no box types (§8) | Sects. 4 and 6 |
@@ -274,24 +274,28 @@ Both errata are fixed:
    `import; implicit none` for procedure signatures in traits. The type
    `Hasher` is now defined before the traits that use it.
 
-On the side note, we agree. `hash` is a message, and its signature now
-declares no receiver, as in `traits.tex`:
+On the side note, we agree. In accordance with `traits.tex` and
+[lfortran/lfortran#19184](https://github.com/lfortran/lfortran/issues/19184),
+`hash` keeps its `self` receiver declaration with `pass` and `intent(in)`
+(as required for strong concepts), dropping only the explicit
+`type(itself)` type specifier:
 
 ```fortran
 abstract interface, extends(Equatable) :: Hashable
-   subroutine hash(state)
+   subroutine hash(self, state)
+      pass, intent(in)            :: self
       type(Hasher), intent(inout) :: state
    end subroutine hash
 end interface Hashable
 ```
 
-Only the implementation `point_hash(self, state)` declares the receiver.
-The operator requirements of `Equatable` and `Comparable` keep
-`type(itself) :: lhs, rhs`, since an operator has two operands, not a
-receiver. The prototype accepts both forms today. Making omission
-mandatory belongs in `traits.tex`. The prototype would then reject a
-`type(itself), pass` declaration in a message signature, and its tests
-that still use one would be updated.
+The concrete implementation `point_hash(self, state)` declares the
+implementing type `type(Point), intent(in) :: self`. The operator
+requirements of `Equatable` and `Comparable` keep
+`type(itself), intent(in) :: lhs, rhs`, since an operator has two
+operands rather than a `pass` receiver. Updating the LFortran prototype
+to accept `pass, intent(...) :: self` without `type(itself)` (and
+eventually reject `type(itself), pass`) is tracked in #19184.
 
 ## 6. C5 (review, Sect. 4.4)
 

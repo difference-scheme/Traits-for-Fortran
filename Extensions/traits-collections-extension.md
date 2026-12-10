@@ -635,7 +635,8 @@ abstract interface :: Equatable
 end interface Equatable
 
 abstract interface, extends(Equatable) :: Hashable
-   subroutine hash(state)                ! a message: no receiver declared
+   subroutine hash(self, state)
+      pass, intent(in)            :: self
       type(Hasher), intent(inout) :: state
    end subroutine hash
 end interface Hashable
@@ -674,11 +675,12 @@ subroutine point_hash(self, state)
 end subroutine
 ```
 
-As in `traits.tex`, the signature of a message in a trait declares no
-receiver: `hash(state)` is sent to a `Hashable` value, and only its
-implementation `point_hash` declares the receiver `self`. Procedures
-declared in a trait import the trait's host by default, so `Hasher`
-needs no `import` statement.
+As in `traits.tex`, the receiver `self` is declared in the trait with
+`pass` and its `intent`, but without an explicit `type(itself)`
+specifier, since its type is implicitly that of the implementing type;
+only the implementation `point_hash` names the concrete receiver type
+`type(Point)`. Procedures declared in a trait import the trait's host
+by default, so `Hasher` needs no `import` statement.
 
 Like Swift, the design passes a `Hasher` to `hash` instead of having
 `hash` return an integer. The type only lists its significant
