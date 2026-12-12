@@ -13,7 +13,8 @@ LFortran prototype refer to its `traits_06` branch at commit
 the changes. The main one: `class(P)` objects box their values
 implicitly (C1), and strings of differing length are
 `class(character(len=:))` (C2). The explicit box types of the first
-version are gone, and Swift's `Array` is called `List`.*
+version are gone, and Swift's `Array` and `Dictionary` are called
+`List` and `Dict`.*
 
 ## 1. Introduction
 
@@ -41,7 +42,7 @@ This document:
 - sketches the library, an intrinsic module `containers`
   (Sect. 4);
 - gives a staged work plan for the prototype (Sect. 5);
-- closes with restrictions, open questions and an outlook
+- closes with restrictions, settled design choices and an outlook
   (Sect. 6).
 
 ### 1.1 What is possible today
@@ -154,11 +155,11 @@ A single implementation of each collection, which the user instantiates
 for any concrete type, any existential, and strings of any length:
 
 ```fortran
-use, intrinsic :: containers, only: List, Dictionary
+use, intrinsic :: containers, only: List, Dict
 
-List{real(real64)}                          :: xs
-List{class(IObserver)}                      :: subscribers
-Dictionary{class(character(len=:)), integer} :: counts
+List{real(real64)}                 :: xs
+List{class(IObserver)}             :: subscribers
+Dict{class(character(:)), integer} :: counts
 
 call xs%append(1.5_real64)
 call subscribers%append(Printer())          ! heterogeneous elements
@@ -332,7 +333,7 @@ a component or a container needs no explicit box.
 | conditional conformance, constrained extensions | `implements ... with` clauses | C5 |
 | `AnyHashable`, implicit opening | a separate sub-proposal (Sect. 3.7) | C6 |
 | `var xs: [Double]` | `List{real(real64)} :: xs`: `type(...)` is optional | C7 |
-| `Array`, `Set`, `Dictionary` | `List`, `Set`, `Dictionary` in the intrinsic module `containers` | Sect. 4 |
+| `Array`, `Set`, `Dictionary` | `List`, `Set`, `Dict` in the intrinsic module `containers` | Sect. 4 |
 | COW value semantics | Fortran value semantics (deep copy), by-reference arguments | (existing) |
 | subscripts, optionals, `for ... in` | methods: `item`, `get(key, default=)`, `lookup`, positional `key_at(i)` | (library) |
 
@@ -428,7 +429,7 @@ array that today's rules create is of this kind. For other arrays:
   array sections with vector subscripts;
 - `same_type_as`, `extends_type_of` and `storage_size` require an array
   with one dynamic type, and referencing them for other arrays is an
-  error (open question 2 of Sect. 6).
+  error.
 
 **Rule 4: existential type arguments.** `class(P)` may be the type
 argument of a type parameter whose constraints it satisfies. It
@@ -436,10 +437,10 @@ satisfies the unconstrained `AnyType`. Sect. 3.7 leaves constrained
 parameters to a separate sub-proposal.
 
 ```fortran
-List{class(IObserver)}                            :: subscribers
-List{class(*)}                                    :: anything
-List{class(Shape)}                                :: shapes   ! extensible derived type
-Dictionary{class(character(len=:)), class(IFactory)} :: factories
+List{class(IObserver)}                     :: subscribers
+List{class(*)}                             :: anything
+List{class(Shape)}                         :: shapes   ! extensible derived type
+Dict{class(character(:)), class(IFactory)} :: factories
 ```
 
 **Rule 5: dummies of an existential type argument.** In an instance with
@@ -448,7 +449,7 @@ Dictionary{class(character(len=:)), class(IFactory)} :: factories
 `allocatable` attribute. Its actual must be an owner: an owning scalar,
 or an element of an owning array through a designator with the array as
 base object. Assignment to the dummy can thus give it a new dynamic
-type, as `value = self%evals(e)` in `Dictionary%lookup` must for
+type, as `value = self%evals(e)` in `Dict%lookup` must for
 `V = class(IFactory)`. Dummy arrays keep their declared form, and
 follow the rule above for non-owning designators. A dummy with
 `intent(in)` is an ordinary `class(P)` dummy.
@@ -534,9 +535,11 @@ Fortran 2008 and means the same as `character(len=:)`.
 **Rule.** `class(character(len=:, kind=k))` declares a *string
 existential*: an object whose length, like the dynamic type of a
 `class(P)` object, is a property of each object, scalar or array
-element. The spelling is invalid today, since `class` takes only a
-derived type or `*`. String existentials follow the five rules of C1,
-with the length in the role of the dynamic type:
+element. As for `character(len=:)`, the shorter spelling
+`class(character(:))` is equivalent. The spelling is invalid today,
+since `class` takes only a derived type or `*`. String existentials
+follow the five rules of C1, with the length in the role of the dynamic
+type:
 - **Owning objects (rule 1).** A local variable, component or function
   result `class(character(len=:)) :: name` owns its string, as a
   `character(len=:), allocatable` variable does. Assignment gives it the
@@ -607,7 +610,7 @@ common arguments.
 the selected conformances are part of an instance's identity, C3 is
 sound on its own: two instances built with different conformances are
 different types, and assigning one to the other is rejected. That
-identity coincides with what users expect, one `Dictionary{Point, V}`
+identity coincides with what users expect, one `Dict{Point, V}`
 everywhere, only when each pair of a type and a trait has at most one
 conformance in a program. This is rule 5 of the plan, and it needs
 rule 3, which records conformances in module files. The plan's other
@@ -753,7 +756,7 @@ end implements
 `List{integer}` then has `contains`, `sort` and `hash`.
 `List{class(IObserver)}` has none of them, and calling
 `subscribers%sort()` is a compile-time error naming the unmet
-constraint. `Set{List{integer}}` and `Dictionary{List{integer}, V}`
+constraint. `Set{List{integer}}` and `Dict{List{integer}, V}`
 become valid.
 
 Only this use of `with` is part of this proposal. Using `with` clauses
@@ -778,7 +781,7 @@ version of this proposal let `class(P)` also satisfy constraints:
   each of their requirements can be dispatched dynamically;
 - **the `AnyHashable` rule:** `class(Hashable + P)` satisfies `Hashable`,
   with `a == b` true when the dynamic types are the same and their `==`
-  holds, so `Dictionary{class(Hashable), V}` has heterogeneous keys.
+  holds, so `Dict{class(Hashable), V}` has heterogeneous keys.
 
 Following the review (Sect. 4.5), this becomes a separate sub-proposal.
 It also covers two changes to traits themselves:
@@ -812,20 +815,26 @@ type-spec, as opposed to a declaration type specifier, is used:
 C7 makes declarations consistent with these.
 
 **Ambiguity.** A derived type may have the name of a keyword: a type
-named `pointer` is valid Fortran today. If a statement can be read as
-another statement, as `pointer :: x` can, it is that statement, and
-such a type still needs `type(pointer) :: x`. Every existing program
-thus keeps its meaning.
+named `pointer` is valid Fortran today. Fortran also has standalone
+attribute specification statements (such as `pointer :: n` in F2018
+R853, alongside `allocatable :: x`, `target :: x`, `save :: x`, etc.),
+so `integer :: n; pointer :: n` (or `pointer :: x` with implicit typing)
+is valid Fortran in the same scope as `type :: pointer`. If a statement
+can be read as another statement, as `pointer :: x` can, it is that
+statement, and such a type still needs `type(pointer) :: x`. Every
+existing program thus keeps its meaning.
 
-**`type(U)` in generic code** stays valid, as a synonym of `U`, so the
-generic code written so far keeps working. It names the type that `U`
-denotes, and with `U = class(P)` that is the existential `class(P)`. New
-code should write `U` (open question 1 of Sect. 6).
+**`type(U)` in generic code** stays valid for now, as a synonym of `U`,
+so the generic code written so far keeps working until omitting `type`
+has proven itself in practice. It names the type that `U` denotes, and
+with `U = class(P)` that is the existential `class(P)`. New code should
+write `U`; making `U` the only spelling in generic code is kept as an
+outlook (Sect. 6).
 
 ## 4. The `containers` module
 
 The module provides `List{U}`, `Set{Hashable :: E}` and
-`Dictionary{Hashable :: K, V}`. Its interfaces are standardized, and its
+`Dict{Hashable :: K, V}`. Its interfaces are standardized, and its
 implementation is processor dependent. Everything below can, however,
 be written in Fortran with C1–C4 and C7, which keeps the design honest.
 
@@ -838,13 +847,13 @@ be written in Fortran with C1–C4 and C7, which keeps the design honest.
   are passed by reference.
 - **Construction.**
   - An empty collection is the structure constructor with explicit type
-    arguments, e.g. `Dictionary{class(character(len=:)), integer}()`, or the
+    arguments, e.g. `Dict{class(character(:)), integer}()`, or the
     default initialization of a declared variable.
   - Initializers from Fortran arrays infer the arguments:
     `List([1, 2, 3])`,
-    `Set([class(character(len=:)) :: "a", "bc"])`,
-    `Dictionary(keys=[...], values=[...])`.
-- **Order.** `Set` and `Dictionary` iterate in *insertion order*, as
+    `Set([class(character(:)) :: "a", "bc"])`,
+    `Dict(keys=[...], values=[...])`.
+- **Order.** `Set` and `Dict` iterate in *insertion order*, as
   Python's `dict` does. Updating the value of an existing key keeps its
   position. A removed and re-inserted key moves to the end. Unlike
   Swift's unspecified order, this makes output reproducible across
@@ -953,14 +962,17 @@ after, an intrinsic `containers` may move them, with amortized O(1)
 | `s.union(t)`, `s.intersection(t)`, `s.subtracting(t)`, `s.isSubset(of: t)` | `s%union(t)`, `s%intersection(t)`, `s%subtracting(t)`, `s%is_subset_of(t)` |
 | `Array(s)` | `s%to_array()` |
 
-`Set{E}` is a `Dictionary{E, ...}` without values, and shares its
+`Set{E}` is a `Dict{E, ...}` without values, and shares its
 implementation.
 
-### 4.4 `Dictionary{Hashable :: K, V}`
+### 4.4 `Dict{Hashable :: K, V}`
+
+`Dict` is Swift's `Dictionary`, following Python's `dict` naming
+convention.
 
 | Swift | Fortran |
 |---|---|
-| `[K: V]()`, `["a": 1]` | `Dictionary{K, V}()`, `Dictionary(keys=[...], values=[...])` |
+| `[K: V]()`, `["a": 1]` | `Dict{K, V}()`, `Dict(keys=[...], values=[...])` |
 | `d[k] = v`, `d.updateValue(v, forKey: k)` | `call d%insert(k, v)` |
 | `d[k]!` | `d%get(k)` |
 | `d[k, default: v]` | `d%get(k, default=v)` |
@@ -976,7 +988,7 @@ The implementation uses the compact layout of CPython's `dict`:
 - a sparse, open-addressing index table into them.
 
 ```fortran
-type, public, sealed :: Dictionary{Hashable :: K, V}
+type, public, sealed :: Dict{Hashable :: K, V}
    private
    K, allocatable       :: ekeys(:)      ! entries, in insertion order
    V, allocatable       :: evals(:)
@@ -986,14 +998,14 @@ type, public, sealed :: Dictionary{Hashable :: K, V}
 contains
    procedure :: insert, get, lookup, contains, remove
    ! ...
-end type Dictionary
+end type Dict
 
 contains
 
 integer function find_slot(self, key) result(s)
    ! slot of key in index(:), or else the slot where it is to be inserted
-   Dictionary{K,V}, intent(in) :: self
-   K,               intent(in) :: key
+   Dict{K,V}, intent(in) :: self
+   K,         intent(in) :: key
    Hasher  :: h
    integer :: mask, e, free
    call key%hash(h)                      ! static: K's conformance
@@ -1015,9 +1027,9 @@ integer function find_slot(self, key) result(s)
 end function find_slot
 
 subroutine insert(self, key, val)
-   Dictionary{K,V}, intent(inout) :: self
-   K,               intent(in)    :: key
-   V,               intent(in)    :: val
+   Dict{K,V}, intent(inout) :: self
+   K,         intent(in)    :: key
+   V,         intent(in)    :: val
    integer :: s
    call make_room(self)                  ! grows and compacts at 2/3 load
    s = find_slot(self, key)
@@ -1034,10 +1046,10 @@ subroutine insert(self, key, val)
 end subroutine insert
 
 function get(self, key, default) result(val)
-   Dictionary{K,V}, intent(in) :: self
-   K,               intent(in) :: key
-   V, optional,     intent(in) :: default
-   V                           :: val
+   Dict{K,V},   intent(in) :: self
+   K,           intent(in) :: key
+   V, optional, intent(in) :: default
+   V                       :: val
    integer :: e
    e = 0
    if (self%count > 0) e = self%index(find_slot(self, key))
@@ -1046,7 +1058,7 @@ function get(self, key, default) result(val)
    else if (present(default)) then
       val = default
    else
-      error stop "Dictionary: key not found"
+      error stop "Dict: key not found"
    end if
 end function get
 ```
@@ -1103,7 +1115,7 @@ a `HashMap{AnyTrait :: T}` with `character(:)` keys, separate chaining
 and pointer components, is replaced by one declaration:
 
 ```fortran
-Dictionary{class(character(len=:)), class(IFactory)} :: factories
+Dict{class(character(:)), class(IFactory)} :: factories
 
 call self%factories%insert(type_name{P}(qualified=.true.), Factory(ctor))
 fact = self%factories%get(type_name{P}(qualified=.true.))
@@ -1112,7 +1124,7 @@ fact = self%factories%get(type_name{P}(qualified=.true.))
 **Counting words** needs no type declarations beyond the dictionary:
 
 ```fortran
-Dictionary{class(character(len=:)), integer} :: counts
+Dict{class(character(:)), integer} :: counts
 do i = 1, size(words)
    call counts%insert(words(i), counts%get(words(i), default=0) + 1)
 end do
@@ -1200,7 +1212,7 @@ library is usable for every case of #19454.
      `generics`.
    - Add the intrinsic conformances of Sect. 3.5.
    - Derive `/=`, `>`, `<=` and `>=` in constrained generic code.
-7. **`containers` v1: `List`, `Set` and `Dictionary`** with the method
+7. **`containers` v1: `List`, `Set` and `Dict`** with the method
    interfaces of Sect. 4. Write them in Fortran with traits and build
    them like `lfortran_intrinsic_generics`. Provide `index_of` and
    `sort` as free generic procedures.
@@ -1208,7 +1220,7 @@ library is usable for every case of #19454.
    - The Observer pattern with heterogeneous subscribers.
    - A 2-D boundary-condition array `class(IBCondition) :: bc(2, 3)`.
    - The DI container with
-     `Dictionary{class(character(len=:)), class(IFactory)}` replacing
+     `Dict{class(character(:)), class(IFactory)}` replacing
      `HashMapMod`.
    - Word counting with string keys.
    - Swift ports of `Array`/`Set`/`Dictionary` examples, each with a
@@ -1217,7 +1229,7 @@ library is usable for every case of #19454.
 **Stage 2: library-grade ergonomics.**
 1. **C5: conditional bindings and conditional conformance**, with `with`
    clauses. Move `contains`, `index_of`, `sort`, `==` and `hash` onto
-   `List` (also `Set` and `Dictionary` as `Equatable`/`Hashable`). This
+   `List` (also `Set` and `Dict` as `Equatable`/`Hashable`). This
    replaces the eager check of TD-27.
 2. **C4's synthesized conformances.**
 3. **In-place element access.** An accessor
@@ -1228,7 +1240,7 @@ library is usable for every case of #19454.
 
 C6 follows its own sub-proposal (Sect. 3.7).
 
-## 6. Restrictions, open questions and outlook
+## 6. Restrictions, settled choices and outlook
 
 **Restrictions of this design.**
 - **No subscripts.** `a%item(i)` and `call a%set_item(i, x)` are less
@@ -1255,29 +1267,30 @@ C6 follows its own sub-proposal (Sect. 3.7).
   instantiated with `U = class(P)`.
 
 **Settled by the review.**
-- Swift's `Array` is called `List`.
-- `Set` and `Dictionary` iterate in insertion order (Sect. 4.1). If its
+- Swift's `Array` and `Dictionary` are called `List` and `Dict`
+  (following Python's naming conventions).
+- `Set` and `Dict` iterate in insertion order (Sect. 4.1). If its
   cost turns out too high, a processor-dependent order can still be
   chosen later, as a library change.
 - Parameterized derived types get no box types.
-- Strings of differing length are `class(character(len=:))` (C2), not a
-  separate box type.
-
-**Open questions for review.**
-1. **`type(U)` in generic code.** C7 keeps it as a synonym of `U`, so
-   the existing generic code keeps working, although `type(U)` with
-   `U = class(P)` then denotes a polymorphic object. Should `U` become
-   the only spelling instead?
-2. **Whole-array inquiries of heterogeneous arrays.** Rule 3 of C1 lets
-   a `select type` guard match a whole array when it matches every
-   element, and makes `same_type_as`, `extends_type_of` and
-   `storage_size` errors for arrays without one dynamic type. Would the
-   authors prefer `select type` to be an error for such arrays too?
-3. **A shorter name for strings.** `class(character(len=:))` is long as
-   a type argument, as in `Dictionary{class(character(len=:)), integer}`.
-   Should `containers` export a name for it?
+- Strings of differing length are `class(character(len=:))` (C2), which
+  can also be written as `class(character(:))`, not a separate box type
+  or alias in `containers`.
+- `type(U)` remains valid in generic code as a synonym of `U` for now,
+  until omitting `type` has proven itself in practice.
+- Whole-array inquiries of heterogeneous arrays keep Rule 3 of C1 as
+  specified: a `select type` guard matches a whole array when it matches
+  every element (matching the homogeneous use case), while
+  `same_type_as`, `extends_type_of` and `storage_size` remain errors for
+  arrays without one dynamic type.
 
 **Outlook.**
+- **Making `U` the only spelling in generic code.** Once optional `type`
+  omission (C7) has proven itself in practice, dropping `type(U)` in
+  generic code would be cleaner, avoiding mingling `type` and `class`
+  when `U = class(P)`.
+- **A full-blown string type for Fortran.** A shorter, dedicated string
+  type name will be revisited in a separate proposal.
 - **Defined element references.** A binding, for example
   `procedure :: element => item, set_item`, through which `a(i)`
   designates an element of a derived-type object. This would give

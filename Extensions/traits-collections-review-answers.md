@@ -36,7 +36,7 @@ of the dynamic type (C2).
 | C4 errata (review, Sect. 4.3) | Both fixed; `type(itself)` dropped from receiver declaration (§5) | C4 |
 | C5 syntax (review, Sect. 4.4) | `with` clause adopted; items 2 and 3 left to a separate proposal (§6) | C5 |
 | C6 (review, Sect. 4.5) | Moved to a separate sub-proposal (§7) | C6 shortened |
-| Open questions (review, Sect. 5) | `List`; insertion order kept; no box types (§8) | Sects. 4 and 6 |
+| Open questions (review, Sect. 5) | `List`, `Dict`; insertion order kept; no box types (§8) | Sects. 4 and 6 |
 
 ## 1. Implicit boxing
 
@@ -173,15 +173,16 @@ class(character(len=:)) :: names(3)      ! jagged: each its own length
 names = [class(character(len=:)) :: "x", "Fortran", "is"]
 print *, len(names(2))                   ! 7
 
-Dictionary{class(character(len=:)), integer} :: counts
+Dict{class(character(:)), integer} :: counts
 call counts%insert("apple", 3)
 ```
 
 A scalar `class(character(len=:)), intent(in)` dummy accepts any
 character expression, as a `character(len=*)` dummy does. So
 `call counts%insert("apple", 3)` needs no boxing conversion either.
-Open question 3 of the revised proposal asks whether `containers` should
-export a shorter name for `class(character(len=:))`.
+We keep `class(character(len=:))` for now (which can be written more
+concisely as `class(character(:))`), rename `Dictionary` to `Dict`, and
+leave a dedicated string type for Fortran to a separate proposal.
 
 ## 2. Optional `type` keyword (review, Sect. 3.1)
 
@@ -190,9 +191,9 @@ data component definition statement, `type(derived-type-spec)` may be
 written as the `derived-type-spec` alone, followed by `::`:
 
 ```fortran
-List{real(real64)}                           :: xs
-List{class(IObserver)}                       :: subscribers
-Dictionary{class(character(len=:)), integer} :: counts
+List{real(real64)}                 :: xs
+List{class(IObserver)}             :: subscribers
+Dict{class(character(:)), integer} :: counts
 ```
 
 Fortran already omits `type` wherever a type-spec, rather than a
@@ -202,10 +203,25 @@ consistent with these.
 
 One rule is needed to keep existing programs valid. A derived type may
 be named after a keyword, for example `type :: pointer`, which gfortran
-accepts. Then `pointer :: x` could be a `pointer` statement or a
-declaration. We propose that a statement which can be read as another
-statement is that statement, so such a type still needs
-`type(pointer) :: x`.
+accepts. Fortran also has a standalone `POINTER` attribute specification
+statement (F2018 R853, `POINTER [ :: ] pointer-decl-list`, alongside
+`allocatable :: x`, `target :: x`, `save :: x`, etc.), so the following
+is valid Fortran today (accepted by gfortran):
+
+```fortran
+type :: pointer
+   integer :: v
+end type
+integer :: n
+pointer :: n          ! standalone POINTER attribute statement
+type(pointer) :: p
+```
+
+(Without `implicit none`, `pointer :: x` on its own is also a valid
+`POINTER` statement for an implicitly typed `x`.) Thus `pointer :: n`
+really can be read as either a `POINTER` statement or a C7 declaration.
+We propose that a statement which can be read as another statement is
+that statement, so such a type still needs `type(pointer) :: p`.
 
 The review is right that C7 and explicit box types do not fit together:
 with `type(class(P))` as the box, omitting `type` would turn the box
@@ -226,9 +242,10 @@ substitution produces:
 | `U, intent(inout) :: x` | an integer dummy | an allocatable `class(IObserver)` dummy (rule 5) |
 
 The generic body is the same for both. `type(U)`, which the generic code
-written so far uses, remains a synonym of `U`. Open question 1 of the
-revised proposal asks whether `U` should become the only spelling,
-because `type(U)` with `U = class(P)` denotes a polymorphic object.
+written so far uses, remains a synonym of `U` for now until omitting
+`type` has proven itself in practice. Making `U` the only spelling in
+generic code (which avoids mingling `type` and `class` when
+`U = class(P)`) is kept in Sect. 6's outlook.
 
 ## 4. C3 and the most restrictive plan (review, Sect. 4.2)
 
@@ -239,12 +256,12 @@ related as follows.
 C3 counts the conformances selected for the type arguments as part of
 an instance's identity. It is therefore sound on its own: if two program
 units used different `Hashable` conformances for `Point`, their
-`Dictionary{Point, V}` would be different types, and assigning one to the
+`Dict{Point, V}` would be different types, and assigning one to the
 other would be rejected. A hash table can then never be built with one
 hash function and searched with another.
 
 For the identity to be the one users expect, with one
-`Dictionary{Point, V}` everywhere, each pair of a type and a trait must
+`Dict{Point, V}` everywhere, each pair of a type and a trait must
 have at most one conformance in a program. That is the plan's rule 5. It
 relies on rule 3, which records conformances in module files. The plan's
 rules on where a conformance may be declared (rules 1 and 2) and how
@@ -262,7 +279,7 @@ For the intrinsic types the question is already settled by C4. Their
 `Equatable`, `Hashable` and `Comparable` conformances are predefined in
 `generics` and cannot be redeclared, which is rule 2 of the plan applied
 to intrinsic types. The most common instances, such as
-`Dictionary{integer, V}` and `Dictionary{class(character(len=:)), V}`,
+`Dict{integer, V}` and `Dict{class(character(:)), V}`,
 therefore have one identity even before the plan is implemented.
 
 ## 5. C4 (review, Sect. 4.3)
@@ -340,9 +357,9 @@ Nothing in the revised C1–C5 and C7 depends on C6. Until then, a
 
 ## 8. Open questions of the first version (review, Sect. 5)
 
-1. **Names.** `List` it is. It is shorter than `ArrayList`, and is the
-   name that Python (`list`) and C# (`List<T>`) use for the same
-   structure.
+1. **Names.** `List` and `Dict` it is: shorter than `ArrayList` and
+   `Dictionary`, and following Python's `list` and `dict` naming
+   conventions.
 2. **Boxing conversion.** The question is gone. A `class(P)` or
    `class(character(len=:))` dummy with `intent(in)` accepts any
    conforming actual directly (§1.1 and §1.3).
