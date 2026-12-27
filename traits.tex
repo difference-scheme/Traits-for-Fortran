@@ -1059,21 +1059,23 @@ user-defined \emph{and} language-intrinsic types.
 \label{sect:interface_defs}
 
 Fortran already allows the programmer to define unnamed abstract
-interfaces. But to use these as traits, named versions of them are
-required. In order to achieve reasonable ergonomics, any procedure
+interfaces. But in order to use these as traits, named versions of
+them are required. To achieve reasonable ergonomics, any procedure
 signatures that these traits may host must also make use of the
-defaults \code{import; implicit none}. Moreover, and in order to
-support all of the functionality that is discussed in the next
-sections, such traits must admit signatures of not only ordinary
-type-bound procedures, but also initializers (i.e. constructors), and
-operators (including assignments). The following example defines three
-such traits, \code{ICastable}, \code{IPrintable}, and
-\code{ICalculable}, that are intended as abstract blueprints for
-actual type-bound implementations of, respectively, an initializer, a
-subroutine (\code{output}) that requires a passed-object dummy
-argument (a ``receiver''), and a function (\code{saxpy}) that is
-intended to operate solely on numerical data that is passed via
-regular arguments and therefore doesn't make use of a receiver:
+defaults \code{import; implicit none}. Moreover, to support all of
+the functionality that is discussed in the next sections, such traits
+must admit signatures of not only ordinary type-bound procedures, but
+also initializers (i.e. constructors), and operators (including
+assignments).
+
+The following example defines three such traits, \code{ICastable},
+\code{IPrintable}, and \code{ICalculable}, that are intended as
+abstract blueprints for actual type-bound implementations of,
+respectively, an initializer, a subroutine (\code{output}) that
+requires a passed-object dummy argument (a ``receiver''), and a
+function (\code{saxpy}) that is intended to operate solely on
+numerical data that is passed via regular arguments and therefore
+doesn't make use of a receiver:
 
 \begin{lstlisting}[language=LFortran,style=boxed]
   abstract interface :: ICastable
@@ -1105,20 +1107,21 @@ is considered to be already fully determined by the initialized
 type. This is equivalent to how initializers are declared in Swift
 protocols. Notice, also, that receivers in traits are always declared
 with the \code{pass} attribute and (similar to receivers in the Rust
-and Mojo languages) do not carry an explicit type declaration,
-because their type is implicitly known to be that of the implementor
-of the trait.
+and Mojo languages) do not carry an explicit type declaration, because
+their type is implicitly known to be that of the implementor of the
+trait. They are the only arguments to which this applies. All other
+arguments need to be given explicit type declarations.
 
 Traits can be viewed in two complementary ways: as containing the
 signatures of \emph{messages} (which in OO programming may be sent to
 different receivers), but also as representing \emph{contracts}
 between callers and callees. In generic programming a compiler must be
-able to type check procedure calls against such contracts at compile
-time. The contract must contain enough details so that the compiler
-can ensure that certain invariants (that the caller relies on) will
-not be violated by the call. For Fortran traits to fully comply with
-this "strong concepts" idea, such contracts must reflect three
-important ideosyncrasies of the language:
+able to type check procedure calls against such contracts before
+instantiation, at compile time. The contract must contain enough
+details so that the compiler can ensure that certain invariants (that
+the caller relies on) will not be violated by the call. For Fortran
+traits to fully comply with this "strong concepts" idea, such
+contracts must reflect four important ideosyncrasies of the language:
 \begin{itemize}
 \item
   they must allow arbitrary naming of the receiver,
@@ -1126,7 +1129,11 @@ important ideosyncrasies of the language:
   they must allow one to unambiguously identify the receiver, given
   that (in contrast to other languages) the latter can appear in
   any place of a procedure's arguments list (if it appears in such a
-  list at all), and
+  list at all), 
+\item
+  they must allow for the specification of any declaration attributes
+  that may appear for the receiver in actual procedure
+  implementations, and
 \item
   they must include a mechanism for expressing that a reference to a
   receiver object which is passed to a procedure, may have one of the
@@ -1142,7 +1149,8 @@ In the present syntax, these items are complied with through the
 explicit provision of receiver declarations in trait signatures that
 need them. These include a receiver's name and \code{intent}, and its
 designation with the \code{pass} attribute (where the latter is both
-necessary and sufficient for a receiver's identification). Some
+necessary and sufficient for a receiver's identification), along with
+any additional attributes that the receiver may need to carry. Some
 previous versions of this document featured traits that were
 ``underspecified'' in these respects, as they didn't include any
 receiver declarations at all.
@@ -1156,8 +1164,8 @@ the receiver. This is clearly exhibited by the above example of trait
 practice. We will elaborate further on this point in
 Sect.~\ref{sect:abstract_types}. There, we will show how
 interoperability of the new traits facilities with the inheritance
-feature that is already available in the present language can
-nevertheless be achieved despite this difference.
+feature that is already available in the present language can be
+achieved despite this difference.
 
 
 \subsection{Overloading}
@@ -1748,37 +1756,38 @@ signature that is intended for a generic type-bound function
   end interface ISum
 \end{lstlisting}
 
-The example illustrates the use of a generic type parameter, that is
-simply called \code{T} here, in terms of which the regular function
-arguments are declared. A significant difference of generic type
-parameters, as compared to regular function arguments, is that the
-former will be substituted by actual \emph{type} arguments at compile
-time, in a process that is called instantiation.
+The example illustrates the use of a generic parameter, more precisely
+a generic \emph{type} parameter, that is simply called \code{T} here,
+and in terms of which the regular function arguments are declared.  A
+significant difference of generic parameters, as compared to regular
+function arguments, is that the former will be substituted by actual
+arguments at compile time, in a process that is called instantiation.
 
 A similarity is that, in the same way that regular function arguments
-need to be constrained by a provided type, type parameters need to be
-constrained by a provided meta-type. This (meta-type) constraint must
-either be the name of a single trait (like \code{INumeric} in the
-present example), or a traits combination that is expressed in terms
-of the \code{+} operator\footnote{For usage examples of traits
-combinations in run-time and compile-time polymorphism, see
-Sects.~\ref{sect:trait_combinations} and \ref{sect:overloading},
-respectively.}. If the constraint is omitted by the programmer, then
-the compiler will infer the corresponding type parameter to be
-constrained by the \code{AnyType} (empty) trait of
-Sect.~\ref{sect:type_sets}. The proposed Fortran generics thus support
-``strong concepts'', and can be fully type-checked by a compiler.
+need to be given a type-constraint, generic parameters need to be
+provided with a meta-constraint. In the case of generic type
+parameters, this constraint must either be the name of a single trait
+(like \code{INumeric} in the present example), or a traits combination
+that is expressed in terms of the \code{+} operator\footnote{For usage
+examples of traits combinations in run-time and compile-time
+polymorphism, see Sects.~\ref{sect:trait_combinations} and
+\ref{sect:overloading}, respectively.}. If the programmer writes
+a generic parameter without a constraint, then the compiler will infer
+this parameter to be a generic type parameter that is constrained by
+the \code{AnyType} (empty) trait of Sect.~\ref{sect:type_sets}. The
+proposed Fortran generics thus support ``strong concepts'', and can be
+fully type-checked by a compiler.
 
-Both, the type parameter and the constraint which precedes it, and is
-separated from it by a double colon, are part of a generic type
+Both, a generic parameter and the constraint which precedes it, and is
+separated from it by a double colon, are part of a generic
 parameters list that is enclosed in curly braces, and follows
 immediately behind the procedure's name. Notice that the syntax that
 is used here, which deviates slightly from how Fortran's regular
 function arguments are declared, appears justified, as it reflects
-that, despite some similarities, in type parameters one is dealing
+that, despite some similarities, in generic parameters one is dealing
 with different entities.
 
-Type parameters may range not only over types, but also over
+Generic parameters may range not only over types, but also over
 traits. Such a trait parameter is constrained by the predefined
 meta-trait \code{AnyTrait}, that is satisfied by every trait (but by
 no type). Its actual argument must thus be a trait, like in the call
@@ -1788,18 +1797,13 @@ no type). Its actual argument must thus be a trait, like in the call
      class(P), allocatable :: res
   end function resolve
 \end{lstlisting}
-Since an unconstrained parameter always stands for \code{AnyType}, a
-trait parameter always needs the explicit constraint
+Since an unconstrained generic parameter always stands for
+\code{AnyType}, a trait parameter always needs the explicit constraint
 \code{AnyTrait}. Like \code{AnyType}, \code{AnyTrait} is always
 available (see Sect.~\ref{sect:predefined_traits}). The full rules for
 trait parameters, and the further extensions that build on them, are
 given in the extension document
 \code{Extensions/traits-di-extension.md} (extensions E1--E10).
-
-%Notice that as a direct consequence of the ad hoc polymorphism of
-%Sect.~\ref{sect:overloaded_signatures}, \emph{overloaded} generically
-%parameterized procedure signatures, that make use of a common name,
-%are also allowed to appear within a trait.
 
 
 \subsection{Traits of type sets}
@@ -1920,7 +1924,7 @@ Sect.~\ref{sect:generic_interfaces}, provides such an example:
      end function sum
   end interface ISum
 \end{lstlisting}
-The inline use of a type set, within the type parameters list in curly
+The inline use of a type set, within the generic parameters list in curly
 braces, is an alternative notation for defining a type
 set trait for use as a generics constraint for type \code{T}. In this
 particular case, for admitting only the 32 bit \code{integer}, or 64
@@ -2024,7 +2028,7 @@ Fortran's intrinsic type names:
   they are not reserved words (Fortran has none): an entity other than
   a derived type or trait, such as a variable or a procedure, may be
   named \code{AnyTrait} or \code{AnyType}, while in front of the
-  \code{::} of a generic type parameters list these names always
+  \code{::} of a generic parameters list these names always
   denote the predefined meta-trait and trait, respectively,
 \item
   and, as a derived type may not be named after an intrinsic type
@@ -2177,7 +2181,7 @@ declared in this way.
 
 The present Swift-inspired generics allow both ordinary and type-bound
 procedures (i.e. methods), as well as derived types, to be given their
-own generic type parameters. Main programs \emph{cannot} be
+own generic parameters. Main programs \emph{cannot} be
 generically parameterized, as they cannot be called by any other
 program unit. Generically parameterized modules are considered an
 equally moot concept, given that (like main programs and unlike
@@ -2226,7 +2230,7 @@ instantiating the variables \code{integer\_total} and
 \code{double\_total} via the \code{:=} operator.
 
 Although the present design \emph{doesn't} require it (for the present
-example), the programmer can specify generic type arguments also
+example), the programmer can specify generic arguments also
 manually. Here is how both the aforegiven result variables can be
 declared, and generic type arguments to the \code{sum} function be
 provided, by hand. Notice the use of curly braces for the latter
@@ -2333,7 +2337,7 @@ See also Sects.~\ref{sect:generic_derived_types} and
 \subsection{Generic derived types}
 \label{sect:generic_derived_types}
 
-Generic type parameters lists are also allowed to appear in derived type
+Generic parameters lists are also allowed to appear in derived type
 definitions, as in the following example, in which the \code{ISum}
 trait of Sect.~\ref{sect:generic_interfaces} is implemented by another
 derived-type, that is named \code{PairwiseSum}:
@@ -2386,7 +2390,7 @@ initializers and procedures. For instance, type \code{PairwiseSum}'s
 method, \code{sum}, can access \code{PairwiseSum}'s generic parameter,
 \code{U}, e.g. in order to declare its passed-object dummy argument,
 \code{self}, to be of \code{class(PairwiseSum\{U\})}. This allows
-method \code{sum} to make use of two independently defined type
+method \code{sum} to make use of two independently defined generic
 parameters, \code{T} and \code{U}, which grants it increased
 flexibility.
 
@@ -2423,7 +2427,7 @@ inference:
 \section{Constructors of generic types}
 \label{sect:param_constructors}
 
-Given that derived types can have one or more generic type parameters
+Given that derived types can have one or more generic parameters
 (cf. Sect.~\ref{sect:generic_derived_types}), it must be valid (for
 consistency reasons) to call either any structure constructor or any
 user-defined initializer of such a derived type with a list of types
@@ -2431,7 +2435,7 @@ in curly braces, in order to manually provide values for these
 parameters. The example that is listed below shows that (due to the
 support of type inference by constructor calls) such manual provision
 will be a rare occurrence in practice. However, in cases where it is
-employed, it should be noticed that these generic type parameters are,
+employed, it should be noticed that these generic parameters are,
 strictly speaking, a part of the derived type, and that any
 user-provided initializer implementations are granted access to these
 parameters implicitly through that type. Hence, such initializers are
@@ -2465,13 +2469,13 @@ of chaining such calls. The compiler will then use constructor
 automatically instantiate the generic field object \code{other}, that
 is embedded within the \code{PairwiseSum} type
 (cf. Sect.~\ref{sect:generic_derived_types}). By doing so, the
-compiler will infer the generic type parameter of the
+compiler will infer the generic parameter of the
 \code{PairwiseSum} type, in analogy to how type inference works when
 calling a generic procedure -- thus making manual instantiation of any
 of the involved generic types unnecessary.
 
 However, it is also possible, within the last call, to provide
-\code{PairwiseSum}'s generic type parameter manually to its
+\code{PairwiseSum}'s generic parameter manually to its
 constructor, in curly braces, for the mentioned consistency reasons,
 as follows:
 \begin{lstlisting}[language=LFortran,style=boxed]
@@ -2895,7 +2899,7 @@ then infer \code{Element} to be of the actual type \code{U}.
 
 Associated types thus allow one to make traits/abstract interfaces
 generic, without having to parameterize either them or their method
-signatures by actual generic type parameters, and to thereby entail
+signatures by actual generic parameters, and to thereby entail
 the instantiation needs of the latter, and the potential duplication
 of client code that this can result in
 (cf. Sect.~\ref{sect:Go_encapsulated}). Associated types are therefore
@@ -2911,12 +2915,12 @@ inference -- both in order to determine a \code{Vector}'s appropriate
 generic type parameter from its initializer's regular argument, and to
 declare actual \code{Vector} instances. Even so, it is important to
 provide a consistent user-experience, in cases where the programmer
-does decide to provide generic type parameters manually. This is
+does decide to provide generic parameters manually. This is
 illustrated in program \code{test\_vector} through the instantiation
 of object \code{bools}, which shows that \code{Vector}'s initializer
 can be called with a suitable type parameter, \code{logical}, in curly
 braces -- even though the user-provided implementation of this
-initializer does \emph{not} contain an actual generic type parameters
+initializer does \emph{not} contain an actual generic parameters
 list (for reasons that were explained in
 Sect.~\ref{sect:param_constructors}).
 
@@ -2989,12 +2993,12 @@ be re-written in the following, schematic, manner:
   end function sum
 \end{lstlisting}
 
-This no longer employs a generic type parameters list, and instead
+This no longer employs a generic parameters list, and instead
 makes use of both, a union type, and Fortran~2023's \code{typeof}
 declaration specifier, in order to allow this code to be used
 with any of the \code{integer} or \code{real} types that the language
 supports. An extension of the present design by union types would take
-it to its logical conclusion, offer an alternative to generic type
+it to its logical conclusion, offer an alternative to generic
 parameters for certain use cases, such as the one shown above, and fill
 the gap that is present in Table~\ref{tab:dispatch}.
 
