@@ -1365,10 +1365,10 @@ traits of, respectively, Sects.~\ref{sect:interface_defs} and
 \ref{sect:overloaded_signatures} is required.  So far, we have
 provided both the bindings of the required initializers and method, as
 well as their implementations -- making sure that the signatures of
-the latter match those that are contained in the \code{IConstructable}
-and \code{IPrintable} traits, by ignoring any passed-object arguments
-(which a compiler will simply skip, in the present design, when
-checking for trait, i.e. interface, conformance of an implementation).
+the latter conform to those that are contained in the
+\code{IConstructable} and \code{IPrintable} traits (the complete
+conformance rules are specified in
+Appendix~\ref{app:conformance_rules}).
 
 However, we haven't made \code{MyType} pluggable yet into code that is
 written in terms of these traits. To fix this, we can simply
@@ -3063,6 +3063,254 @@ generics, and it furthermore provides a solid foundation for a number
 of possible future extensions, like support of full
 Type-Kind-Rank-Attribute genericity, structural subtyping, and compile
 time polymorphism via union (sum) types.
+
+\begin{appendices}
+
+\chapter{Rules for Trait Conformance}
+\label{app:conformance_rules}
+
+This appendix specifies the complete conformance rules for interface
+inheritance (trait conformance). They are formulated by adapting the
+Fortran standard's rules for type-bound procedure overriding via type
+extension (implementation inheritance), specifically Sect.~7.5.7.3
+(\emph{Type-bound procedure overriding}) of the Fortran 2018, 2023,
+and 2028 standards \cite{Fortran_standard}. The goal is to achieve the
+highest degree of consistency between implementation inheritance and
+interface inheritance, while accommodating the additional capabilities
+of traits (inextensible and intrinsic implementing types,
+initializers, operators, generic trait methods, associated types, and
+\code{implements} blocks) and enforcing strict ``strong concepts''
+contracts for passed-object dummy arguments (receivers).
+
+In what follows, a procedure signature prescribed by a trait is called
+the \emph{abstract} procedure, the type-bound or
+\code{implements}-block procedure that satisfies it is called the
+\emph{implementing} procedure, and the type conforming to the trait is
+called the \emph{implementing type} (denoted \code{T}).
+
+\section{Procedure signature and receiver conformance}
+
+For an implementing procedure to conform to an abstract procedure
+prescribed by a trait, all of the following conditions shall be
+satisfied:
+
+\begin{itemize}
+\item
+  \emph{Passed-object dummy argument presence.} Either both the
+  abstract procedure and the implementing procedure shall have a
+  passed-object dummy argument (receiver), or neither shall.
+
+\item
+  \emph{Abstract receiver declaration and \code{type(itself)}.} In an
+  abstract procedure of a trait, a passed-object dummy argument, if
+  any, shall not carry an explicit type declaration -- in particular,
+  \code{type(itself)} shall not be used on a passed-object dummy
+  argument -- and shall be designated using the \code{pass} attribute.
+  By contrast, \code{type(itself)} remains valid in non-receiver dummy
+  arguments and function results (such as the operands of
+  \code{operator(...)} signatures), where it substitutes to the
+  implementing type \code{type(T)}.
+
+\item
+  \emph{Receiver constraints and \code{target} matching.} In
+  accordance with Fortran 2018 constraint C760 \cite{Fortran_standard},
+  a passed-object dummy argument (in both the abstract and
+  implementing procedures) shall be a scalar data object and shall not
+  have the \code{pointer}, \code{allocatable}, \code{value},
+  \code{optional}, \code{contiguous}, \code{volatile}, or
+  \code{asynchronous} attributes, nor shall it be a coarray. In
+  addition, the \code{target} attribute on the passed-object dummy
+  argument shall match strictly between the abstract and implementing
+  procedures.
+
+\item
+  \emph{Initializers.} If the abstract procedure is \code{initial}, it
+  shall not be given an explicit return type, whereas the implementing
+  procedure shall be a \code{function} whose return type is that of
+  the implementing (initialized) type.
+
+\item
+  \emph{Purity, simplicity, and elementality.}
+  \begin{itemize}
+  \item
+    If the abstract procedure is \code{pure}, the implementing
+    procedure shall also be \code{pure}.
+  \item
+    If the abstract procedure is \code{simple}, the implementing
+    procedure shall also be \code{simple} (aligning with Fortran
+    2023/2028 Sect.~7.5.7.3).
+  \item
+    Either both procedures shall be \code{elemental}, or neither
+    shall.
+  \end{itemize}
+
+\item
+  \emph{Subroutine versus function and result characteristics.} Either
+  both procedures shall be subroutines, or both shall be functions
+  having the same result characteristics in the sense of the Fortran
+  standard (including type, type parameters, rank, and applicable
+  attributes such as \code{pointer}, \code{allocatable},
+  \code{contiguous}, and \code{target}, after substituting
+  \code{type(itself)} and any associated or generic type parameters).
+
+\item
+  \emph{Dummy argument count, names, positions, and characteristics.}
+  \begin{itemize}
+  \item
+    Both procedures shall have the same number of dummy arguments.
+  \item
+    Passed-object dummy arguments, if any, shall correspond by name
+    and position.
+  \item
+    Dummy arguments that correspond by position shall have the same
+    names and the same characteristics in the sense of the Fortran
+    standard (including type, type parameters, rank, \code{intent},
+    \code{optional}, \code{value}, \code{pointer}, \code{allocatable},
+    \code{target}, \code{contiguous}, \code{volatile},
+    \code{asynchronous}, and codimension attributes, after
+    substituting \code{type(itself)} and any associated or generic
+    type parameters), except for the type of the passed-object dummy
+    argument.
+  \end{itemize}
+
+\item
+  \emph{Receiver type for extensible implementing types.} If the
+  implementing type \code{T} is extensible, the passed-object dummy
+  argument of the implementing procedure shall be polymorphic in the
+  sense of the Fortran standard. Specifically, its type shall be
+  declared with the \code{class} specifier acting on the implementing
+  type (\code{class(T)}), or, for an inherited type-bound procedure
+  that is not overridden by \code{T}, with the \code{class} specifier
+  acting on the ancestor type \code{A} that defines the binding
+  (\code{class(A)}).
+
+\item
+  \emph{Receiver type for inextensible and intrinsic implementing
+  types.} If the implementing type \code{T} is inextensible (that is,
+  if it has the \code{sealed} attribute, or is inextensible in the
+  sense of the Fortran standard, for example because it has the
+  \code{sequence} or \code{bind(c)} attributes), or if it is an
+  intrinsic type, then the passed-object dummy argument of the
+  implementing procedure shall be non-polymorphic in the sense of the
+  Fortran standard. That is, its type shall be declared with the
+  \code{type} specifier acting on the implementing type
+  (\code{type(T)}), or through optional omission of the \code{type}
+  specifier where permitted (for example, for intrinsic implementing
+  types).
+
+\item
+  \emph{Binding accessibility.} The implementing binding shall be
+  \code{public}. (This requirement applies to the type-bound or
+  \code{implements}-block binding itself; the backing module procedure
+  may remain \code{private} for encapsulation.)
+\end{itemize}
+
+\section{Generic trait methods and associated types}
+
+\begin{itemize}
+\item
+  \emph{Generic trait methods.} When an abstract procedure in a trait
+  is generic, the implementing procedure shall declare the same number
+  of generic parameters in positional correspondence, with each
+  parameter matching in kind (a type parameter corresponding to a type
+  parameter, and a trait parameter corresponding to a trait
+  parameter). Trait and conformance bounds on corresponding generic
+  parameters shall be nominally equivalent. Up to alpha-equivalence
+  (consistent renaming of corresponding generic parameters), all
+  occurrences of generic parameters in dummy argument types, function
+  result types, and array shape specifications shall match between the
+  abstract and implementing procedures.
+
+\item
+  \emph{Associated types.} Each associated type declared by a trait
+  shall be bound consistently to a single concrete type across all
+  implementing procedures of a given conformance:
+  \begin{itemize}
+  \item
+    Different procedures of the same conformance shall not bind the
+    same associated type to conflicting concrete types.
+  \item
+    An associated type shall not be bound to a generic method's own
+    type parameter.
+  \item
+    If an associated type is bound to a \code{character} type, its
+    length type parameter shall be a constant expression.
+  \end{itemize}
+\end{itemize}
+
+\section{Operators and assignment bindings}
+
+\begin{itemize}
+\item
+  \emph{Operator and assignment signatures.} An \code{operator(...)}
+  or \code{assignment(=)} procedure in a trait has no passed-object
+  dummy argument (no receiver). A binary \code{operator(...)}
+  requirement shall be a function of two dummy arguments with at least
+  one operand of type \code{type(itself)}; each operand shall be a
+  non-\code{optional} data object with \code{intent(in)} or
+  \code{value} (and analogously for unary operators, whose single
+  operand has type \code{type(itself)}). An \code{assignment(=)}
+  requirement shall be a subroutine of two non-\code{optional}
+  data-object dummy arguments, at least one of type
+  \code{type(itself)}, where the first dummy argument has
+  \code{intent(out)} or \code{intent(inout)} and the second has
+  \code{intent(in)} or \code{value}.
+
+\item
+  \emph{Binding form in \code{implements} blocks.} Within an
+  \code{implements} block, \code{operator(...)} and
+  \code{assignment(=)} bindings shall be \code{static} (having no
+  passed-object dummy argument).
+
+\item
+  \emph{Intrinsic types and intrinsic operators.} Intrinsic types
+  cannot redefine intrinsic operators. An \code{implements} block for
+  an intrinsic type may declare conformance to a trait requiring an
+  intrinsic operator when the language's built-in operation satisfies
+  the abstract signature, without providing a conflicting user-defined
+  operator binding.
+\end{itemize}
+
+\section{Binding forms, type restrictions, and conformance coherence}
+
+\begin{itemize}
+\item
+  \emph{\code{static} versus \code{nopass}.} An abstract trait
+  procedure that has no passed-object dummy argument is satisfied by a
+  \code{static} binding in an \code{implements} block, or by a
+  \code{nopass} binding in a derived type's \code{contains} section.
+
+\item
+  \emph{Concrete types, \code{deferred} bindings, and \code{abstract}
+  types.} Every trait procedure required by a conformance of a
+  concrete (non-\code{abstract}) type shall be satisfied by a
+  non-\code{deferred} binding. An \code{abstract} derived type shall
+  not be the target of an \code{implements} block (an \code{abstract}
+  type may declare trait conformance via the \code{implements(...)}
+  derived-type attribute and supply \code{deferred} bindings to be
+  implemented by its concrete extensions).
+
+\item
+  \emph{\code{bind(c)} ABI restriction.} Implementing procedures that
+  are invoked through runtime trait-object witness tables shall not
+  carry the \code{bind(c)} attribute where the C calling convention is
+  incompatible with the runtime witness ABI.
+
+\item
+  \emph{Generic bindings.} When a trait requirement is satisfied by a
+  \code{generic} binding, there shall be a unique specific procedure
+  within that generic interface whose signature conforms to the
+  abstract procedure according to the rules of this appendix.
+
+\item
+  \emph{Diamond conformance agreement.} When a type conforms to a
+  common base trait along multiple inheritance or composition paths
+  (a diamond conformance), all paths shall agree on the same
+  implementing bindings and associated type bindings for that base
+  trait.
+\end{itemize}
+
+\end{appendices}
 
 \printbibliography
 
